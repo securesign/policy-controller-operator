@@ -5,10 +5,25 @@
   ],
   "enabledManagers": [
     "dockerfile",
-    "gomod"
+    "gomod",
+    "custom.regex"
   ],
   "ignorePaths": [
     ".github/workflows/**"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Update ose-cli image digest in images.env",
+      "managerFilePatterns": [
+        "/^config/manager/images\\.env$/"
+      ],
+      "matchStrings": [
+        "RELATED_IMAGE_OSE_CLI=(?<depName>[^@]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "currentValueTemplate": "latest",
+      "datasourceTemplate": "docker"
+    }
   ],
   "constraintsFiltering": "strict",
   "gomod": {
