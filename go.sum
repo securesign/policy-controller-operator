@@ -154,8 +154,8 @@ github.com/stretchr/objx v0.5.3/go.mod h1:rDQraq+vQZU7Fde9LOZLr8Tax6zZvy4kuNKF+Q
 github.com/stretchr/testify v1.3.0/go.mod h1:M5WIy9Dh21IEIfnGCwXGc5bZfKNJtfHm1UVUgZn+9EI=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
-github.com/theupdateframework/go-tuf/v2 v2.5.0 h1:0pzSmukp7a6kH+iPc3E4RlC+3bjtKaUVsCJFHopoVKE=
-github.com/theupdateframework/go-tuf/v2 v2.5.0/go.mod h1:trDxSoaXyN3mP0vrWMCQ12KS+y3pcB+wwQ93fRNluIw=
+github.com/theupdateframework/go-tuf/v2 v2.6.0 h1:HgItE9Zix8C4W5s9yHLqX7IcEvnfFcbfDPEcqt7ylH4=
+github.com/theupdateframework/go-tuf/v2 v2.6.0/go.mod h1:trDxSoaXyN3mP0vrWMCQ12KS+y3pcB+wwQ93fRNluIw=
 github.com/tidwall/gjson v1.18.0 h1:FIDeeyB800efLX89e5a8Y0BNH+LOngJyGrIWxG2FKQY=
 github.com/tidwall/gjson v1.18.0/go.mod h1:/wbyibRr2FHMks5tjHJ5F8dMZh3AcwJEMf5vlfC0lxk=
 github.com/tidwall/match v1.1.1 h1:+Ho715JplO36QYgwN9PGYNhgZvoUSc9X2c80KVTi+GA=
