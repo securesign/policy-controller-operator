@@ -92,7 +92,7 @@ help: ## Display this help.
 ##@ Build
 
 .PHONY: run
-run: helm-operator ## Run against the configured Kubernetes cluster in ~/.kube/config
+run: helm-operator sync-images ## Run against the configured Kubernetes cluster in ~/.kube/config
 	$(HELM_OPERATOR) run
 
 .PHONY: docker-build

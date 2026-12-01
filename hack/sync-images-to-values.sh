@@ -23,6 +23,15 @@ if [ -z "$PC_REPO" ] || [ -z "$PC_DIGEST" ] || [ -z "$CLI_REPO" ] || [ -z "$CLI_
   exit 1
 fi
 
+# Validate digests are 64-character hex strings
+for digest_name in PC_DIGEST CLI_DIGEST; do
+  digest_val="${!digest_name}"
+  if ! echo "$digest_val" | grep -qE '^[a-f0-9]{64}$'; then
+    echo "ERROR: ${digest_name} is not a valid sha256 digest: ${digest_val}" >&2
+    exit 1
+  fi
+done
+
 # Update webhook image (between "webhook:" and "leasescleanup:" sections)
 sed -i '/^[[:space:]]*webhook:/,/^[[:space:]]*leasescleanup:/ {
   /^[[:space:]]*repository:/ s|repository: .*|repository: '"${PC_REPO}"'|
