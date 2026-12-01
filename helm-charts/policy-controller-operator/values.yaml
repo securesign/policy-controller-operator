@@ -16,7 +16,7 @@ policy-controller:
     name: webhook
     image:
       repository: registry.redhat.io/rhtas/policy-controller-rhel9
-      version: sha256:f00a85ef76a6983d8d981ca41c4cb0fd3743af053fb44a04715bfe948de37cb3
+      version: sha256:02fdf65544fd861862677c9565231b99d5a02390686d9418c986ad7db9035f29
       pullPolicy: IfNotPresent
     env:
       KUBERNETES_MIN_VERSION: "1.29.0-0"
