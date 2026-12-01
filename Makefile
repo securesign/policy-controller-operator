@@ -96,7 +96,7 @@ run: helm-operator ## Run against the configured Kubernetes cluster in ~/.kube/c
 	$(HELM_OPERATOR) run
 
 .PHONY: docker-build
-docker-build: unit-test generate-related-images  ## Run tests then build docker image with the manager.
+docker-build: unit-test  ## Run tests then build docker image with the manager.
 	$(CONTAINER_TOOL) build -t ${IMG} .
 
 .PHONY: docker-build-skip-test
@@ -127,7 +127,7 @@ docker-buildx: ## Build and push docker image for the manager for cross-platform
 .PHONY: dev-images
 dev-images:
 	sed -i 's#registry\.redhat\.io/rhtas/policy-controller-rhel9#quay.io/securesign/policy-controller#g' \
-		helm-charts/policy-controller-operator/values.yaml
+		config/manager/images.env
 
 .PHONY: unpack-policy-controller
 unpack-policy-controller:
@@ -209,7 +209,7 @@ endif
 endif
 
 .PHONY: bundle
-bundle: kustomize operator-sdk generate-related-images ## Generate bundle manifests and metadata, then validate generated files.
+bundle: kustomize operator-sdk ## Generate bundle manifests and metadata, then validate generated files.
 	$(OPERATOR_SDK) generate kustomize manifests -q
 	cd config/manager && $(KUSTOMIZE) edit set image controller=$(IMG)
 	$(KUSTOMIZE) build config/manifests | $(OPERATOR_SDK) generate bundle $(BUNDLE_GEN_FLAGS)
@@ -285,17 +285,7 @@ e2e-test-upgrade:
 e2e-test-fips:
 	go test -count=1 -tags=fips -v -timeout 30m ./test/...
 
-# Generate related image
-FILE := helm-charts/policy-controller-operator/values.yaml
-RELATED_IMAGE_POLICY_CONTROLLER_DIGEST := $(shell \
-  sed -n '/^[[:space:]]*webhook:/,/^[[:space:]]*leasescleanup:/ { /^[[:space:]]*version:/ { s/^[[:space:]]*version:[[:space:]]*//; p; q } }' $(FILE) \
-)
-
-RELATED_IMAGE_OSE_CLI_DIGEST := $(shell \
-  sed -n '/^[[:space:]]*leasescleanup:/,/^[[:space:]]*commonNodeSelector:/ { /^[[:space:]]*version:/ { s/^[[:space:]]*version:[[:space:]]*//; p; q } }' $(FILE) \
-)
-
-.PHONY: generate-related-images
-generate-related-images:
-	echo "RELATED_IMAGE_POLICY_CONTROLLER=registry.redhat.io/rhtas/policy-controller-rhel9@$(RELATED_IMAGE_POLICY_CONTROLLER_DIGEST)" > config/manager/images.env
-	echo "RELATED_IMAGE_OSE_CLI=registry.redhat.io/openshift4/ose-cli-rhel9@sha256:$(RELATED_IMAGE_OSE_CLI_DIGEST)" >> config/manager/images.env
+# Sync image digests from images.env (source of truth) into values.yaml
+.PHONY: sync-images
+sync-images:
+	./hack/sync-images-to-values.sh

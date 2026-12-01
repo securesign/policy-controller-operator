@@ -5,24 +5,10 @@
   ],
   "enabledManagers": [
     "dockerfile",
-    "gomod",
-    "custom.regex"
+    "gomod"
   ],
   "ignorePaths": [
     ".github/workflows/**"
-  ],
-  "customManagers": [
-    {
-      "customType": "regex",
-      "description": "Update leases cleanup job image digest in Helm values",
-      "managerFilePatterns": [
-        "/^helm-charts/policy-controller-operator/values\\.yaml$/"
-      ],
-      "matchStrings": [
-        "leasescleanup:\\s*\\n[\\s\\S]*?repository:\\s*(?<depName>[^\\s]+)@sha256\\s*\\n[ \\t]+version:\\s*(?<currentValue>[a-f0-9]{64})"
-      ],
-      "datasourceTemplate": "docker"
-    }
   ],
   "constraintsFiltering": "strict",
   "gomod": {
