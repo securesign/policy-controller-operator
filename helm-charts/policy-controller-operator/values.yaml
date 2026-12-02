@@ -15,8 +15,9 @@ policy-controller:
     replicaCount: 1
     name: webhook
     image:
+      # Synced from config/manager/images.env at build time
       repository: registry.redhat.io/rhtas/policy-controller-rhel9
-      version: sha256:02fdf65544fd861862677c9565231b99d5a02390686d9418c986ad7db9035f29
+      version: $DIGEST
       pullPolicy: IfNotPresent
     env:
       KUBERNETES_MIN_VERSION: "1.29.0-0"
@@ -91,8 +92,9 @@ policy-controller:
   leasescleanup:
     priorityClass: ""
     image:
+      # Synced from config/manager/images.env at build time
       repository: registry.redhat.io/openshift4/ose-cli-rhel9@sha256
-      version: 679f03aaf1ef6c32c8483f1bae9b9fe39dc2ce09c830c19335e47e255d56a257
+      version: $DIGEST
       pullPolicy: IfNotPresent
     resources:
       limits:
