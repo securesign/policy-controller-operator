@@ -16,8 +16,11 @@ WORKDIR /opt/app-root/src/
 ENV HOME=/opt/app-root/src/
 
 RUN microdnf install -y tar gzip && microdnf clean all
+COPY config/manager/images.env ${HOME}/config/manager/images.env
+COPY hack/sync-images-to-values.sh ${HOME}/sync-images-to-values.sh
 COPY helm-charts ${HOME}/helm-charts
-RUN tar -xvf ${HOME}/helm-charts/policy-controller-operator/charts/policy-controller-*.tgz \
+RUN ./sync-images-to-values.sh ${HOME}/config/manager/images.env ${HOME}/helm-charts/policy-controller-operator/values.yaml && \
+    tar -xvf ${HOME}/helm-charts/policy-controller-operator/charts/policy-controller-*.tgz \
     -C ${HOME}/helm-charts/policy-controller-operator/charts/ && \
     rm ${HOME}/helm-charts/policy-controller-operator/charts/policy-controller-*.tgz
 
