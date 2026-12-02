@@ -16,7 +16,8 @@ metadata:
       || "go.mod".pathChanged()
       || "go.sum".pathChanged()
       || "Makefile".pathChanged()
-      || "config/***".pathChanged())
+      || "config/***".pathChanged()
+      || "hack/***".pathChanged())
   creationTimestamp: null
   labels:
     appstudio.openshift.io/application: policy-controller-operator

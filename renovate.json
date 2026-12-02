@@ -14,13 +14,14 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Update leases cleanup job image digest in Helm values",
+      "description": "Update ose-cli image digest in images.env",
       "managerFilePatterns": [
-        "/^helm-charts/policy-controller-operator/values\\.yaml$/"
+        "/^config/manager/images\\.env$/"
       ],
       "matchStrings": [
-        "leasescleanup:\\s*\\n[\\s\\S]*?repository:\\s*(?<depName>[^\\s]+)@sha256\\s*\\n[ \\t]+version:\\s*(?<currentValue>[a-f0-9]{64})"
+        "RELATED_IMAGE_OSE_CLI=(?<depName>[^@]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
       ],
+      "currentValueTemplate": "latest",
       "datasourceTemplate": "docker"
     }
   ],
