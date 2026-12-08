@@ -28,7 +28,7 @@ spec:
       {{- end }}
       containers:
         - name: kubectl
-          image: "{{ template "leases-cleanup.image" $pc.Values.leasescleanup.image }}"
+          image: "{{ template "leases-cleanup.image" (dict "image" $pc.Values.leasescleanup.image "global" $pc.Values.global) }}"
           imagePullPolicy: "{{ $pc.Values.leasescleanup.image.pullPolicy }}"
           command:
             - /bin/sh

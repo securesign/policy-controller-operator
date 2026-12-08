@@ -13,6 +13,11 @@ policy-controller:
     customLabels: {}
     configData: {}
     replicaCount: 1
+    strategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxUnavailable: 25%
+        maxSurge: 25%
     name: webhook
     image:
       # Synced from config/manager/images.env at build time
@@ -128,6 +133,11 @@ policy-controller:
   commonAnnotations: {}
   #  strategy.spinnaker.io/versioned: "false"
   #  key2: value2
+
+  global:
+    imageRegistry: ""
+    # imageRegistry can also be a map for per-registry overrides:
+    #   registry.redhat.io: "my-mirror.internal"
 
   ## serviceMonitor makes policy controller metrics discoverable to prometheus
   serviceMonitor:
