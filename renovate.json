@@ -36,11 +36,27 @@
         "enabled": false
       },
       {
-        "description": "Allow MintMaker to update indirect Go dependencies",
+        "description": "Allow MintMaker to update indirect Go dependencies (minor/patch only - major bumps change Go module paths and break go.mod)",
         "matchDepTypes": [
           "indirect"
         ],
+        "matchUpdateTypes": [
+          "minor",
+          "patch",
+          "digest",
+          "pin"
+        ],
         "enabled": true
+      },
+      {
+        "description": "Disable major version updates for indirect Go deps - in Go, different major versions are different module paths and cannot be bumped without upstream changes",
+        "matchDepTypes": [
+          "indirect"
+        ],
+        "matchUpdateTypes": [
+          "major"
+        ],
+        "enabled": false
       },
       {
         "description": "Keep kube-openapi aligned with the direct Kubernetes modules",
