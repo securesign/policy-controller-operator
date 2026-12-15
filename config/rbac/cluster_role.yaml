@@ -7,6 +7,12 @@ metadata:
   name: manager-clusterrole
 rules:
 - apiGroups:
+  - authorization.k8s.io
+  resources:
+  - subjectaccessreviews
+  verbs:
+  - create
+- apiGroups:
   - rbac.authorization.k8s.io
   resources:
   - clusterrolebindings

@@ -12,10 +12,10 @@ webhooks:
     failurePolicy: Fail
     matchPolicy: Equivalent
     rules:
-      - operations: [ "CREATE" ]
+      - operations: [ "CREATE", "UPDATE", "DELETE" ]
         apiGroups:   [ "rhtas.charts.redhat.com" ]
         apiVersions: [ "v1alpha1" ]
         resources:   [ "policycontrollers" ]
     sideEffects: None
     admissionReviewVersions: [ "v1" ]
-    timeoutSeconds: 5
+    timeoutSeconds: 10
