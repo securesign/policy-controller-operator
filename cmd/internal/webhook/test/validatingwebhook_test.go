@@ -160,11 +160,11 @@ func TestPolicyControllerValidatorDelete(t *testing.T) {
 			expectErr: true,
 		},
 		{
-			name:      "wrong namespace denied on delete",
+			name:      "privileged user can delete from wrong namespace",
 			obj:       GeneratePolicyControllerObj("default"),
 			ctx:       privilegedContext(),
 			allowed:   true,
-			expectErr: true,
+			expectErr: false,
 		},
 	}
 

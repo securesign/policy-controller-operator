@@ -18,6 +18,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
@@ -116,12 +117,11 @@ var _ = SynchronizedBeforeSuite(func() []byte {
 
 	By("asserting admission webhook rejects unprivileged users")
 	unprivUser := "unprivileged-test-user"
-	roleName := "e2e-policycontroller-edit"
 
 	role := &rbacv1.Role{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      roleName,
-			Namespace: e2e_utils.InstallNamespace,
+			GenerateName: "e2e-policycontroller-edit-",
+			Namespace:    e2e_utils.InstallNamespace,
 		},
 		Rules: []rbacv1.PolicyRule{
 			{
@@ -131,15 +131,15 @@ var _ = SynchronizedBeforeSuite(func() []byte {
 			},
 		},
 	}
-	Expect(k8sClient.Create(ctx, role)).To(SatisfyAny(Succeed(), MatchError(ContainSubstring("already exists"))))
+	Expect(k8sClient.Create(ctx, role)).To(Succeed())
 	DeferCleanup(func() {
 		_ = k8sClient.Delete(ctx, role)
 	})
 
 	roleBinding := &rbacv1.RoleBinding{
 		ObjectMeta: metav1.ObjectMeta{
-			Name:      roleName,
-			Namespace: e2e_utils.InstallNamespace,
+			GenerateName: "e2e-policycontroller-edit-",
+			Namespace:    e2e_utils.InstallNamespace,
 		},
 		Subjects: []rbacv1.Subject{
 			{Kind: "User", Name: unprivUser, APIGroup: "rbac.authorization.k8s.io"},
@@ -147,10 +147,10 @@ var _ = SynchronizedBeforeSuite(func() []byte {
 		RoleRef: rbacv1.RoleRef{
 			APIGroup: "rbac.authorization.k8s.io",
 			Kind:     "Role",
-			Name:     roleName,
+			Name:     role.Name,
 		},
 	}
-	Expect(k8sClient.Create(ctx, roleBinding)).To(SatisfyAny(Succeed(), MatchError(ContainSubstring("already exists"))))
+	Expect(k8sClient.Create(ctx, roleBinding)).To(Succeed())
 	DeferCleanup(func() {
 		_ = k8sClient.Delete(ctx, roleBinding)
 	})
@@ -167,6 +167,18 @@ var _ = SynchronizedBeforeSuite(func() []byte {
 	})
 	Expect(err).NotTo(HaveOccurred())
 	Expect(e2e_utils.ApplyManifest(ctx, unprivClient, renderedPolicyController, "")).
+		To(MatchError(ContainSubstring("does not have sufficient cluster privileges")))
+
+	By("asserting admission webhook rejects unprivileged delete")
+	deleteObj := &unstructured.Unstructured{}
+	deleteObj.SetGroupVersionKind(schema.GroupVersionKind{
+		Group:   "rhtas.charts.redhat.com",
+		Version: "v1alpha1",
+		Kind:    "PolicyController",
+	})
+	deleteObj.SetName("policycontroller-sample")
+	deleteObj.SetNamespace(e2e_utils.InstallNamespace)
+	Expect(unprivClient.Delete(ctx, deleteObj)).
 		To(MatchError(ContainSubstring("does not have sufficient cluster privileges")))
 
 })

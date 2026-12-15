@@ -44,6 +44,13 @@ func (v *PolicyControllerValidator) ValidateUpdate(ctx context.Context, oldObj, 
 	return v.validate(ctx, newObj)
 }
 
+// ValidateDelete skips namespace validation so admins can clean up resources created before the webhook existed.
 func (v *PolicyControllerValidator) ValidateDelete(ctx context.Context, obj *unstructured.Unstructured) (admission.Warnings, error) {
-	return v.validate(ctx, obj)
+	log := logf.FromContext(ctx)
+
+	if err := checkPrivilegedUser(ctx, v.Client); err != nil {
+		log.Info("denying delete: insufficient privileges", "error", err)
+		return nil, err
+	}
+	return nil, nil
 }
