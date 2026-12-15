@@ -54,7 +54,7 @@ func main() {
 	policyController := &unstructured.Unstructured{}
 	policyController.SetGroupVersionKind(policyControllerGVK)
 	if err := builder.WebhookManagedBy(mgr, policyController).
-		WithValidator(&rhtas_webhook.PolicyControllerValidator{}).
+		WithValidator(&rhtas_webhook.PolicyControllerValidator{Client: mgr.GetClient()}).
 		WithValidatorCustomPath("/validate").
 		Complete(); err != nil {
 		entryLog.Error(err, "unable to create webhook for PolicyController")
