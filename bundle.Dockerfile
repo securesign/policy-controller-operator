@@ -6,7 +6,7 @@ ARG BUNDLE_GEN_FLAGS="-q --overwrite=false --version $VERSION --channels=$CHANNE
 ARG IMG
 
 FROM registry.redhat.io/openshift4/ose-cli-rhel9@sha256:5a237947139fa91d0bf0dc4367e497c70c90f8163e214ba48cd719cb2f93e53b AS oc-builder
-FROM registry.redhat.io/openshift4/ose-operator-sdk-rhel9@sha256:88c5d7a73c49665c91656dbb1bf360f47ef291a55b2e502a006d75306da0d30b AS builder
+FROM registry.redhat.io/openshift4/ose-operator-sdk-rhel9@sha256:91c5b8434d024db7a54853916936e114b909ea9929cd4f9eb162fca6b29a1aff AS builder
 
 ARG BUNDLE_GEN_FLAGS
 ARG IMG
