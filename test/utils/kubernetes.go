@@ -29,6 +29,9 @@ var (
 	GVKCatalogSource = schema.GroupVersionKind{Group: "operators.coreos.com", Version: "v1alpha1", Kind: "CatalogSource"}
 	GVKSubscription  = schema.GroupVersionKind{Group: "operators.coreos.com", Version: "v1alpha1", Kind: "Subscription"}
 	GVKCSV           = schema.GroupVersionKind{Group: "operators.coreos.com", Version: "v1alpha1", Kind: "ClusterServiceVersion"}
+	GVKInstallPlan   = schema.GroupVersionKind{Group: "operators.coreos.com", Version: "v1alpha1", Kind: "InstallPlan"}
+
+	GVKPackageManifest = schema.GroupVersionKind{Group: "packages.operators.coreos.com", Version: "v1", Kind: "PackageManifest"}
 )
 
 func InjectCA() string {
@@ -608,4 +611,123 @@ func UpdateSubscriptionSourceAndChannel(ctx context.Context, c client.Client, ns
 	}
 
 	return c.Patch(ctx, sub, client.MergeFrom(orig))
+}
+
+// GetCatalogChannelEntries returns the head (currentCSV) and the ordered entries of a package channel
+// as served by a single CatalogSource. Entries are ordered from the channel head following the
+// replaces chain, so entries[1] (if present) is the bundle the head directly replaces.
+func GetCatalogChannelEntries(ctx context.Context, c client.Client, catalogNS, catalogName, pkg, channel string) (string, []string, error) {
+	list := &unstructured.UnstructuredList{}
+	list.SetGroupVersionKind(GVKPackageManifest.GroupVersion().WithKind(GVKPackageManifest.Kind + "List"))
+	if err := c.List(ctx, list, client.InNamespace(catalogNS), client.MatchingLabels{"catalog": catalogName}); err != nil {
+		return "", nil, err
+	}
+
+	for _, pm := range list.Items {
+		if pm.GetName() != pkg {
+			continue
+		}
+		channels, _, err := unstructured.NestedSlice(pm.Object, "status", "channels")
+		if err != nil {
+			return "", nil, err
+		}
+		for _, ch := range channels {
+			chMap, ok := ch.(map[string]any)
+			if !ok || chMap["name"] != channel {
+				continue
+			}
+			head, _ := chMap["currentCSV"].(string)
+			var entries []string
+			if rawEntries, ok := chMap["entries"].([]any); ok {
+				for _, e := range rawEntries {
+					if eMap, ok := e.(map[string]any); ok {
+						if name, ok := eMap["name"].(string); ok {
+							entries = append(entries, name)
+						}
+					}
+				}
+			}
+			if head == "" {
+				return "", nil, fmt.Errorf("channel %q of package %q in catalog %q has no currentCSV", channel, pkg, catalogName)
+			}
+			return head, entries, nil
+		}
+		return "", nil, fmt.Errorf("channel %q not found in package %q of catalog %q", channel, pkg, catalogName)
+	}
+	return "", nil, fmt.Errorf("package %q not found in catalog %s/%s", pkg, catalogNS, catalogName)
+}
+
+func listInstallPlans(ctx context.Context, c client.Client, ns string) ([]unstructured.Unstructured, error) {
+	list := &unstructured.UnstructuredList{}
+	list.SetGroupVersionKind(GVKInstallPlan.GroupVersion().WithKind(GVKInstallPlan.Kind + "List"))
+	if err := c.List(ctx, list, client.InNamespace(ns)); err != nil {
+		return nil, err
+	}
+	return list.Items, nil
+}
+
+func installPlanCSVs(ip unstructured.Unstructured) []string {
+	csvs, _, _ := unstructured.NestedStringSlice(ip.Object, "spec", "clusterServiceVersionNames")
+	return csvs
+}
+
+func installPlanApproved(ip unstructured.Unstructured) bool {
+	approved, _, _ := unstructured.NestedBool(ip.Object, "spec", "approved")
+	return approved
+}
+
+// ApproveInstallPlanForCSV approves the pending InstallPlan in ns that installs csv.
+// It returns an error if no such pending InstallPlan exists yet.
+func ApproveInstallPlanForCSV(ctx context.Context, c client.Client, ns, csv string) error {
+	plans, err := listInstallPlans(ctx, c, ns)
+	if err != nil {
+		return err
+	}
+	var pending []string
+	for _, ip := range plans {
+		if installPlanApproved(ip) {
+			continue
+		}
+		csvs := installPlanCSVs(ip)
+		pending = append(pending, fmt.Sprintf("%s%v", ip.GetName(), csvs))
+		for _, name := range csvs {
+			if name != csv {
+				continue
+			}
+			orig := ip.DeepCopy()
+			if err := unstructured.SetNestedField(ip.Object, true, "spec", "approved"); err != nil {
+				return err
+			}
+			return c.Patch(ctx, &ip, client.MergeFrom(orig))
+		}
+	}
+	return fmt.Errorf("no pending InstallPlan for %q in %s (pending: %v)", csv, ns, pending)
+}
+
+// DeleteUnapprovedInstallPlans deletes every unapproved InstallPlan in ns that does not install keepCSV.
+// OLM does not discard a pending InstallPlan when the Subscription's source or channel changes, so stale
+// plans must be removed for OLM to resolve against the new catalog.
+func DeleteUnapprovedInstallPlans(ctx context.Context, c client.Client, ns, keepCSV string) error {
+	plans, err := listInstallPlans(ctx, c, ns)
+	if err != nil {
+		return err
+	}
+	for _, ip := range plans {
+		if installPlanApproved(ip) {
+			continue
+		}
+		keep := false
+		for _, name := range installPlanCSVs(ip) {
+			if keepCSV != "" && name == keepCSV {
+				keep = true
+			}
+		}
+		if keep {
+			continue
+		}
+		if err := c.Delete(ctx, &ip); err != nil && !errors.IsNotFound(err) {
+			return err
+		}
+	}
+	return nil
 }

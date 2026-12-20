@@ -5,6 +5,7 @@ package e2e
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -41,6 +42,14 @@ var (
 	csvBefore string
 	csvAfter  string
 
+	// fromCSV/toCSV describe the upgrade under test when it can be pinned:
+	// toCSV is the head of the target channel in the "to" catalog and fromCSV is the bundle it replaces.
+	// When fromCSV is available in the "from" catalog, the test installs exactly fromCSV (Manual approval)
+	// and expects exactly toCSV after the upgrade, independent of what the "from" channel head is.
+	fromCSV       string
+	toCSV         string
+	pinnedUpgrade bool
+
 	operatorDeploymentsBefore []string
 	operatorDeploymentsAfter  []string
 )
@@ -75,7 +84,7 @@ var _ = Describe("Operator upgrade", Ordered, func() {
 		})).To(SatisfyAny(Succeed(), MatchError(ContainSubstring("already exists"))))
 	})
 
-	It("creates an OperatorGroup and a CatalogSource", func(ctx SpecContext) {
+	It("creates an OperatorGroup and the CatalogSources", func(ctx SpecContext) {
 		By("ensuring an OperatorGroup exists in " + operatorInstallNS)
 		renderedOperatorGroup, err := e2e_utils.RenderTemplate(e2e_utils.OperatorGroupPath, map[string]string{
 			"NAME": upgradeOperatorGroupName,
@@ -94,25 +103,75 @@ var _ = Describe("Operator upgrade", Ordered, func() {
 		Expect(e2e_utils.ApplyManifest(ctx, k8sClient, renderedCatalogSource, "")).To(Succeed())
 
 		By("waiting for the CatalogSource to become READY")
-		Eventually(func(ctx context.Context) (string, error) {
-			catalogSource, err := e2e_utils.GetCatalogSource(ctx, k8sClient, catalogSourceNamespace, upgradeFromCatalogSourceName)
-			if err != nil {
-				return "", err
-			}
-			return e2e_utils.GetCatalogSourceLastObservedState(catalogSource)
-		}).WithContext(ctx).Should(Equal("READY"), "timed out waiting for CatalogSource %s/%s to be READY", catalogSourceNamespace, upgradeFromCatalogSourceName)
+		waitForCatalogSourceReady(ctx, upgradeFromCatalogSourceName)
+
+		By("creating the upgrade target CatalogSource in " + catalogSourceNamespace)
+		renderedToCatalogSource, err := e2e_utils.RenderTemplate(e2e_utils.CatalogSourcePath, map[string]string{
+			"NAME":        upgradeToCatalogSourceName,
+			"NS":          catalogSourceNamespace,
+			"INDEX_IMAGE": e2e_utils.EnvOrDefault(toOperatorIndexImageEnv, ""),
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(e2e_utils.ApplyManifest(ctx, k8sClient, renderedToCatalogSource, "")).To(Succeed())
+		waitForCatalogSourceReady(ctx, upgradeToCatalogSourceName)
+	})
+
+	It("resolves the upgrade path from the catalogs", func(ctx SpecContext) {
+		fromChannel := e2e_utils.EnvOrDefault(fromChannelVar, channelDefault)
+		toChannel := e2e_utils.EnvOrDefault(toChannelVar, channelDefault)
+
+		var toEntries []string
+		Eventually(func(ctx context.Context) error {
+			var err error
+			toCSV, toEntries, err = e2e_utils.GetCatalogChannelEntries(ctx, k8sClient, catalogSourceNamespace, upgradeToCatalogSourceName, e2e_utils.PackageName, toChannel)
+			return err
+		}).WithContext(ctx).Should(Succeed(), "timed out reading channel %q from CatalogSource %s", toChannel, upgradeToCatalogSourceName)
+
+		var fromEntries []string
+		Eventually(func(ctx context.Context) error {
+			var err error
+			_, fromEntries, err = e2e_utils.GetCatalogChannelEntries(ctx, k8sClient, catalogSourceNamespace, upgradeFromCatalogSourceName, e2e_utils.PackageName, fromChannel)
+			return err
+		}).WithContext(ctx).Should(Succeed(), "timed out reading channel %q from CatalogSource %s", fromChannel, upgradeFromCatalogSourceName)
+
+		// entries are ordered from the head along the replaces chain: entries[1] is what the head replaces.
+		if len(toEntries) > 1 && toEntries[0] == toCSV {
+			fromCSV = toEntries[1]
+		}
+		pinnedUpgrade = fromCSV != "" && fromCSV != toCSV && slices.Contains(fromEntries, fromCSV)
+
+		if pinnedUpgrade {
+			GinkgoWriter.Printf("Pinned upgrade: install %s from %q (%s), expect %s from %q (%s)\n",
+				fromCSV, fromChannel, upgradeFromCatalogSourceName, toCSV, toChannel, upgradeToCatalogSourceName)
+		} else {
+			GinkgoWriter.Printf("Unpinned upgrade: %q of the target head %s is not available in %q of the from catalog; "+
+				"installing the from channel head and expecting any newer CSV\n", fromCSV, toCSV, fromChannel)
+		}
 	})
 
 	It("creates a Subscription for PCO", func(ctx SpecContext) {
-		renderedSubscription, err := e2e_utils.RenderTemplate(e2e_utils.SubscriptionPath, map[string]string{
+		subscriptionValues := map[string]string{
 			"NAME":             operatorSubName,
 			"NS":               operatorInstallNS,
 			"CHANNEL":          e2e_utils.EnvOrDefault(fromChannelVar, channelDefault),
 			"SOURCE":           upgradeFromCatalogSourceName,
 			"SOURCE_NAMESPACE": catalogSourceNamespace,
-		})
+		}
+		if pinnedUpgrade {
+			// Manual approval so OLM installs exactly fromCSV and does not continue to the from channel head.
+			subscriptionValues["APPROVAL"] = "Manual"
+			subscriptionValues["STARTING_CSV"] = fromCSV
+		}
+		renderedSubscription, err := e2e_utils.RenderTemplate(e2e_utils.SubscriptionPath, subscriptionValues)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(e2e_utils.ApplyManifest(ctx, k8sClient, renderedSubscription, "")).To(Succeed())
+
+		if pinnedUpgrade {
+			By("approving the InstallPlan for " + fromCSV)
+			Eventually(func(ctx context.Context) error {
+				return e2e_utils.ApproveInstallPlanForCSV(ctx, k8sClient, operatorInstallNS, fromCSV)
+			}).WithContext(ctx).Should(Succeed(), "timed out approving the InstallPlan for %s", fromCSV)
+		}
 
 		By("waiting for Subscription to report status.installedCSV")
 		Eventually(func(ctx context.Context) (string, error) {
@@ -124,6 +183,9 @@ var _ = Describe("Operator upgrade", Ordered, func() {
 			return val, nil
 		}).WithContext(ctx).ShouldNot(BeEmpty(), "timed out waiting for Subscription %s/%s to have status.installedCSV", operatorInstallNS, operatorSubName)
 		Expect(csvBefore).NotTo(BeEmpty())
+		if pinnedUpgrade {
+			Expect(csvBefore).To(Equal(fromCSV), "expected the pinned starting CSV to be installed")
+		}
 
 		By("waiting for installed CSV to be Succeeded")
 		Eventually(func(ctx context.Context) (string, error) {
@@ -218,28 +280,25 @@ var _ = Describe("Operator upgrade", Ordered, func() {
 	})
 
 	It("upgrades the PCO", func(ctx SpecContext) {
-		By("creating a CatalogSource")
-		renderedCatalogSource, err := e2e_utils.RenderTemplate(e2e_utils.CatalogSourcePath, map[string]string{
-			"NAME":        upgradeToCatalogSourceName,
-			"NS":          catalogSourceNamespace,
-			"INDEX_IMAGE": e2e_utils.EnvOrDefault(toOperatorIndexImageEnv, ""),
-		})
-		Expect(err).NotTo(HaveOccurred())
-		Expect(e2e_utils.ApplyManifest(ctx, k8sClient, renderedCatalogSource, "")).To(Succeed())
-
-		Eventually(func(ctx context.Context) (string, error) {
-			catalogSource, err := e2e_utils.GetCatalogSource(ctx, k8sClient, catalogSourceNamespace, upgradeToCatalogSourceName)
-			if err != nil {
-				return "", err
-			}
-			return e2e_utils.GetCatalogSourceLastObservedState(catalogSource)
-		}).WithContext(ctx).Should(Equal("READY"), "timed out waiting for CatalogSource %s/%s to be READY", catalogSourceNamespace, upgradeToCatalogSourceName)
+		waitForCatalogSourceReady(ctx, upgradeToCatalogSourceName)
 
 		By("updating the Subscription")
 		Eventually(func(ctx context.Context) error {
 			return e2e_utils.UpdateSubscriptionSourceAndChannel(ctx, k8sClient, operatorInstallNS, operatorSubName,
 				upgradeToCatalogSourceName, e2e_utils.EnvOrDefault(toChannelVar, channelDefault))
 		}).WithContext(ctx).Should(Succeed(), "timed out updating Subscription %s/%s", operatorInstallNS, operatorSubName)
+
+		if pinnedUpgrade {
+			// OLM keeps a pending InstallPlan computed from the old catalog (e.g. for the from channel head)
+			// after the Subscription source changes; remove it so OLM re-resolves against the new catalog.
+			By("approving the InstallPlan for " + toCSV)
+			Eventually(func(ctx context.Context) error {
+				if err := e2e_utils.DeleteUnapprovedInstallPlans(ctx, k8sClient, operatorInstallNS, toCSV); err != nil {
+					return err
+				}
+				return e2e_utils.ApproveInstallPlanForCSV(ctx, k8sClient, operatorInstallNS, toCSV)
+			}).WithContext(ctx).Should(Succeed(), "timed out approving the InstallPlan for %s", toCSV)
+		}
 
 		By("waiting for Subscription to report a new Succeeded installedCSV")
 		Eventually(func(ctx context.Context) error {
@@ -249,6 +308,9 @@ var _ = Describe("Operator upgrade", Ordered, func() {
 			}
 			if val == csvBefore {
 				return fmt.Errorf("installedCSV has not changed yet (still %q)", csvBefore)
+			}
+			if pinnedUpgrade && val != toCSV {
+				return fmt.Errorf("installedCSV is %q, expected %q", val, toCSV)
 			}
 
 			csv, err := e2e_utils.GetCSV(ctx, k8sClient, operatorInstallNS, val)
@@ -317,3 +379,13 @@ var _ = Describe("Operator upgrade", Ordered, func() {
 		e2e_utils.Verify(ctx, k8sClient, upgradeTestNS, postUpgradeTestImage, true)
 	})
 })
+
+func waitForCatalogSourceReady(ctx SpecContext, name string) {
+	Eventually(func(ctx context.Context) (string, error) {
+		catalogSource, err := e2e_utils.GetCatalogSource(ctx, k8sClient, catalogSourceNamespace, name)
+		if err != nil {
+			return "", err
+		}
+		return e2e_utils.GetCatalogSourceLastObservedState(catalogSource)
+	}).WithContext(ctx).Should(Equal("READY"), "timed out waiting for CatalogSource %s/%s to be READY", catalogSourceNamespace, name)
+}
